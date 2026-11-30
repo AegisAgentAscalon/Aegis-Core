@@ -6,6 +6,8 @@ All notable changes to Aegis Core are recorded here. The repository remains expe
 
 ### November maintenance audit
 
+- Device Link resamples the clock before checking handshake and proof expiry
+  when the owner was busy at the start or end of the observation.
 - Setup State rejects unrecognized enabled capabilities before querying providers.
   Disabled, blocked, and unknown provider states on an enabled capability block readiness.
 - Updates preserves the release check time across reopen, propagates cancellation

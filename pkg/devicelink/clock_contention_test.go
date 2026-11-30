@@ -12,13 +12,17 @@ import (
 type contentionClock struct {
 	*testClock
 	observed chan struct{}
+	resume   chan struct{}
 	once     sync.Once
 }
 
 func (clock *contentionClock) Now() time.Time {
 	now := clock.testClock.Now()
 	if clock.observed != nil {
-		clock.once.Do(func() { close(clock.observed) })
+		clock.once.Do(func() {
+			close(clock.observed)
+			<-clock.resume
+		})
 	}
 	return now
 }
@@ -60,6 +64,10 @@ func TestDeviceLinkExpiryAndCancellationWhileWaitingForOwner(t *testing.T) {
 			release := func() { unlock.Do(svc.mu.Unlock) }
 			defer release()
 			clock.observed = make(chan struct{})
+			clock.resume = make(chan struct{})
+			var resumeOnce sync.Once
+			resume := func() { resumeOnce.Do(func() { close(clock.resume) }) }
+			defer resume()
 			finished := make(chan error, 1)
 			go func() {
 				switch operation {
@@ -100,6 +108,9 @@ func TestDeviceLinkExpiryAndCancellationWhileWaitingForOwner(t *testing.T) {
 				cancel()
 			}
 			release()
+			// Return the first sample only after the owner is free. A successful
+			// TryLock here alone cannot establish that the sample was current.
+			resume()
 			select {
 			case err := <-finished:
 				if err != nil {
