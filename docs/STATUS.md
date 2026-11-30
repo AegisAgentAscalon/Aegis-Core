@@ -41,9 +41,10 @@ See the [W18 record](audits/2026-09-12-w18-final-audit.md) for corrections and t
 publication gate. W17's earlier local readiness is recorded in the
 [W17 record](audits/2026-09-12-w17-integration.md).
 
-Exact-commit hosted Windows/Linux execution and Linux race results are published
-in [GitHub Actions](https://github.com/AegisAgentAscalon/Aegis-Core/actions/workflows/go.yml).
-Check the run's recorded checkout against the source commit being evaluated;
-this document is written before those runs and does not certify their result.
+The [September main run](https://github.com/AegisAgentAscalon/Aegis-Core/actions/runs/34701046339)
+passed all six jobs at `3c9bd182cfd1754195125f62eb74266bc0342acc`, including
+Windows and Linux tests, Linux race tests, Go 1.22 compilation, the vulnerability
+scan and tests on a committed-source export. For later revisions, check the
+commit in [GitHub Actions](https://github.com/AegisAgentAscalon/Aegis-Core/actions/workflows/go.yml).
 Reliable-v2 consumer adoption, provider qualification and production deployment
 remain separate work. A repository update does not imply a tag or installation.

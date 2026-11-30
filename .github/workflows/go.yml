@@ -35,7 +35,7 @@ jobs:
         run: git rev-parse HEAD
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: '1.27.1'
+          go-version: '1.27.4'
       - name: Verify module cache
         run: go mod verify
       - name: Formatting
@@ -70,7 +70,7 @@ jobs:
         run: git rev-parse HEAD
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: '1.27.1'
+          go-version: '1.27.4'
       - name: Race test all packages
         run: go test -race -mod=readonly -count=1 ./...
 
@@ -105,7 +105,7 @@ jobs:
         run: git rev-parse HEAD
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: '1.27.1'
+          go-version: '1.27.4'
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
   committed-export:
@@ -121,7 +121,7 @@ jobs:
         run: git rev-parse HEAD
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: '1.27.1'
+          go-version: '1.27.4'
       - name: Recreate and validate committed source
         shell: bash
         run: |

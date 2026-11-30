@@ -69,7 +69,8 @@ func (s *Service) checkForUpdatesSnapshot(ctx context.Context, snapshot serviceS
 		}
 		return CheckResult{}, err
 	}
-	release := releaseFromSelection(manifest, artifact, time.Now().UTC(), sourceSummary(snapshot.cfg.Source))
+	checkedAt := time.Now().UTC()
+	release := releaseFromSelection(manifest, artifact, checkedAt, sourceSummary(snapshot.cfg.Source))
 	if compareVersions(manifest.Version, snapshot.cfg.CurrentVersion) <= 0 {
 		snapshot.view.clearCandidate()
 		if err := s.publishOperation(ctx, snapshot); err != nil {
@@ -78,7 +79,7 @@ func (s *Service) checkForUpdatesSnapshot(ctx context.Context, snapshot serviceS
 		return CheckResult{UpdateAvailable: false, LatestRelease: &release, Message: "no update available"}, nil
 	}
 	selected := selectedUpdate{SchemaVersion: schemaVersion, SourceKey: sourceKey(snapshot.cfg.Source), PolicyKey: policyKey(snapshot.cfg.Policy),
-		Manifest: manifest, Artifact: artifact, UpdatedAt: time.Now().UTC()}
+		Manifest: manifest, Artifact: artifact, UpdatedAt: checkedAt}
 	invalid, inspectErr := snapshot.store.candidateProblem(ctx, snapshot.view)
 	if inspectErr != nil {
 		return CheckResult{}, inspectErr
@@ -102,7 +103,12 @@ func (s *Service) selectionForSnapshot(ctx context.Context, snapshot serviceSnap
 	version = strings.TrimSpace(version)
 	selected, err := snapshot.view.selected.read()
 	if err == nil && !snapshot.view.candidateFault && (version == "" || selected.Manifest.Version == version) && validateSelectedUpdate(snapshot.cfg, selected) == nil {
-		return selected, nil
+		if compareVersions(selected.Manifest.Version, snapshot.cfg.CurrentVersion) > 0 {
+			return selected, nil
+		}
+		if version != "" {
+			return selectedUpdate{}, ErrNoUpdateAvailable
+		}
 	}
 	if _, err := s.checkForUpdatesSnapshot(ctx, snapshot); err != nil {
 		return selectedUpdate{}, err

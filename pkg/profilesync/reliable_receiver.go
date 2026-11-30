@@ -46,6 +46,10 @@ func (r *ReliableSyncReceiver) PullRemote(ctx context.Context) (PullResult, erro
 	if err != nil {
 		return result, ErrStoreUnavailable
 	}
+	if wrongLocalNamespace(local, r.cfg.Inbox.cfg.Mailbox.Namespace) {
+		result.Issues = append(result.Issues, invalidNamespaceIssue())
+		return result, ErrSnapshotRejected
+	}
 	if err := r.processPending(ctx, local, &result); err != nil {
 		return result, err
 	}

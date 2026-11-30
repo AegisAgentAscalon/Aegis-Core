@@ -22,7 +22,7 @@ func (m *SyncManager) PushLocalSnapshot(ctx context.Context) (PushResult, error)
 	if snapshot.Metadata.ProfileNamespace != m.cfg.ProfileNamespace || !validation.Valid {
 		result.Issues = append(result.Issues, fromProfileIssues(validation.Issues)...)
 		if snapshot.Metadata.ProfileNamespace != m.cfg.ProfileNamespace {
-			result.Issues = append(result.Issues, syncIssue("invalid_profile_namespace", profilemesh.ErrInvalidProfileNamespace.Error(), true))
+			result.Issues = append(result.Issues, invalidNamespaceIssue())
 		}
 		return result, ErrSnapshotRejected
 	}
@@ -63,7 +63,7 @@ func (m *SyncManager) PushLocalProposals(ctx context.Context) (PushResult, error
 		if proposal.ProfileNamespace != m.cfg.ProfileNamespace || !validation.Valid {
 			result.Issues = append(result.Issues, fromProfileIssues(validation.Issues)...)
 			if proposal.ProfileNamespace != m.cfg.ProfileNamespace {
-				result.Issues = append(result.Issues, syncIssue("invalid_profile_namespace", profilemesh.ErrInvalidProfileNamespace.Error(), true))
+				result.Issues = append(result.Issues, invalidNamespaceIssue())
 			}
 			continue
 		}
@@ -90,6 +90,10 @@ func (m *SyncManager) PullRemote(ctx context.Context) (PullResult, error) {
 	if localErr != nil {
 		result.Issues = append(result.Issues, syncIssue("snapshot_store_unavailable", ErrStoreUnavailable.Error(), true))
 		return result, ErrStoreUnavailable
+	}
+	if wrongLocalNamespace(local, m.cfg.ProfileNamespace) {
+		result.Issues = append(result.Issues, invalidNamespaceIssue())
+		return result, ErrSnapshotRejected
 	}
 	envelopes, err := m.transport.PullEnvelopes(ctx)
 	if err != nil {
