@@ -6,11 +6,8 @@ This repository is intended to be readable, inspectable infrastructure code. It 
 
 ## Status
 
-The September 2026 local module reorganization preserves public package paths
-and removes duplicate owner implementations. The
-[current engineering status](docs/STATUS.md) lists open
-correctness findings and validation limits; the historical hardening passes
-below do not close those findings.
+The [current engineering status](docs/STATUS.md) records verified revisions,
+known limitations, and links to the package and release policies.
 
 Aegis Core is public and experimental. It completed an internal engineering audit and hardening pass on 2026-07-11, followed by a consumer-driven contract and security pass on 2026-07-16. See [`docs/audits/2026-07-11-internal-hardening.md`](docs/audits/2026-07-11-internal-hardening.md) and [`docs/audits/2026-07-16-consumer-driven-hardening.md`](docs/audits/2026-07-16-consumer-driven-hardening.md).
 
@@ -43,10 +40,10 @@ repository display name is not the import path.
 github.com/AegisAgentAscalon/aegis-core
 ```
 
-After the repository is published:
+From the consuming Go module, add the package you use. For example:
 
 ```powershell
-go get github.com/AegisAgentAscalon/aegis-core
+go get github.com/AegisAgentAscalon/aegis-core/pkg/setupstate
 ```
 
 ## Package Map
@@ -121,6 +118,4 @@ The examples also run as part of `go test ./...`.
 
 ## License
 
-This repository is staged under the MIT License.
-
-MIT is a conventional permissive software license with a clear warranty disclaimer and broad compatibility for public source code.
+Aegis Core is available under the [MIT License](LICENSE).

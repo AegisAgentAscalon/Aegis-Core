@@ -86,6 +86,124 @@ func TestReceiveOnlyRelaySyncTransportPullsWithoutFakeTarget(t *testing.T) {
 	}
 }
 
+func TestRelaySyncTransportPushPayloadLimit(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now().UTC()
+	proposal := validSyncProposal("proposal-limit", "snapshot-base", now)
+	proposal.MergePlan.Summary = "a"
+	envelope := proposalEnvelope("profile-a", "device-local", proposal, now)
+	raw, err := json.Marshal(envelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name       string
+		configured int
+		limit      int
+	}{
+		{name: "configured", configured: len(raw) + 8, limit: len(raw) + 8},
+		{name: "default", limit: relay.DefaultMaxPayloadSize},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			provider := &countingSyncSendProvider{}
+			transport, err := NewRelaySyncTransport(RelaySyncTransportConfig{
+				Provider: provider, Namespace: "profile-a", SourceDeviceID: "device-local",
+				TargetDeviceID: "device-remote", MaxPayloadBytes: tc.configured, Clock: &syncClock{now: now},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			envelope.Proposal.MergePlan.Summary = strings.Repeat("a", tc.limit-len(raw)+1)
+			if _, err := transport.PushEnvelope(ctx, envelope); err != nil {
+				t.Fatalf("exact-limit push failed: %v", err)
+			}
+			if provider.sends != 1 || provider.payloadBytes != tc.limit {
+				t.Fatalf("provider saw %d calls with %d payload bytes, want one call with %d bytes", provider.sends, provider.payloadBytes, tc.limit)
+			}
+			envelope.Proposal.MergePlan.Summary += "a"
+			if _, err := transport.PushEnvelope(ctx, envelope); !errors.Is(err, ErrTransportUnavailable) {
+				t.Fatalf("oversized push error = %v, want %v", err, ErrTransportUnavailable)
+			}
+			if provider.sends != 1 {
+				t.Fatalf("oversized push called the provider, total calls = %d", provider.sends)
+			}
+		})
+	}
+}
+
+type countingSyncSendProvider struct {
+	relay.RelayProvider
+	sends        int
+	payloadBytes int
+}
+
+func (p *countingSyncSendProvider) GetStatus(context.Context) relay.RelayStatus {
+	return relay.RelayStatus{Available: true}
+}
+
+func (p *countingSyncSendProvider) SendEnvelope(_ context.Context, envelope relay.RelayEnvelope) (relay.DeliveryReceipt, error) {
+	p.sends++
+	p.payloadBytes = len(envelope.Payload)
+	return relay.DeliveryReceipt{Accepted: true, MessageID: envelope.MessageID}, nil
+}
+
+func TestSyncManagerPushesLongDomainIDs(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now().UTC()
+	clock := &syncClock{now: now}
+	for _, tc := range []struct {
+		name   string
+		length int
+	}{
+		{name: "legacy limit", length: 119},
+		{name: "first hashed ID", length: 120},
+		{name: "domain limit", length: 128},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := strings.Repeat("a", tc.length)
+			store := NewMemoryMetadataStore()
+			store.SetLocalSnapshot(validSyncSnapshot(id, "", now))
+			store.AddLocalProposal(validSyncProposal(id, "snapshot-base", now))
+			transport, err := NewRelaySyncTransport(RelaySyncTransportConfig{
+				Provider: &countingSyncSendProvider{}, Namespace: "profile-a", SourceDeviceID: "device-local",
+				TargetDeviceID: "device-remote", Clock: clock,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			manager, err := NewSyncManager(SyncConfig{Enabled: true, ProfileNamespace: "profile-a", LocalDeviceID: "device-local"},
+				WithSnapshotStore(store), WithProposalStore(store), WithTransport(transport), WithClock(clock))
+			if err != nil {
+				t.Fatal(err)
+			}
+			snapshot, err := manager.PushLocalSnapshot(ctx)
+			if err != nil || len(snapshot.Receipts) != 1 {
+				t.Fatalf("snapshot push = %+v, %v", snapshot, err)
+			}
+			proposal, err := manager.PushLocalProposals(ctx)
+			if err != nil || len(proposal.Receipts) != 1 {
+				t.Fatalf("proposal push = %+v, %v", proposal, err)
+			}
+			snapshotID, proposalID := snapshot.Receipts[0].MessageID, proposal.Receipts[0].MessageID
+			if tc.length == 119 {
+				if snapshotID != "snapshot-"+id || proposalID != "proposal-"+id {
+					t.Fatal("legacy message IDs changed")
+				}
+				return
+			}
+			if snapshotID == proposalID || !strings.HasPrefix(snapshotID, "sync-id-") || !strings.HasPrefix(proposalID, "sync-id-") {
+				t.Fatalf("snapshot and proposal IDs should use distinct hashed IDs, got %q and %q", snapshotID, proposalID)
+			}
+			clock.now = now.Add(time.Second)
+			retry, err := manager.PushLocalSnapshot(ctx)
+			clock.now = now
+			if err != nil || len(retry.Receipts) != 1 || retry.Receipts[0].MessageID != snapshotID {
+				t.Fatalf("snapshot retry changed message ID: %+v, %v", retry, err)
+			}
+		})
+	}
+}
+
 func TestDeterministicRelayMailboxIDIsStableAndIsolated(t *testing.T) {
 	first, err := DeterministicRelayMailboxID("profile-a", "device-a")
 	if err != nil {

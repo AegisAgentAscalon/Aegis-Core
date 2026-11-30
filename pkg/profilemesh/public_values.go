@@ -87,6 +87,25 @@ func uniqueHostIDs(in []string) []string {
 	return out
 }
 
+func ambiguousMetadataKeys(metadata map[string]string) bool {
+	// Canonical maps need no index. Only padded keys can collide after trimming.
+	var padded map[string]bool
+	for key := range metadata {
+		trimmed := strings.TrimSpace(key)
+		if trimmed == key || trimmed == "" {
+			continue
+		}
+		if _, exists := metadata[trimmed]; exists || padded[trimmed] {
+			return true
+		}
+		if padded == nil {
+			padded = make(map[string]bool)
+		}
+		padded[trimmed] = true
+	}
+	return false
+}
+
 func cloneMetadata(in map[string]string) map[string]string {
 	out := map[string]string{}
 	for k, v := range in {

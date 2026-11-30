@@ -53,6 +53,31 @@ type w15Store struct {
 	onProposal                               func(context.Context, RemoteProposalRecord) error
 }
 
+func TestForeignLocalSnapshotStopsStatusPlanAndPull(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemoryMetadataStore()
+	local := validSyncSnapshot("foreign-base", "", time.Now().UTC())
+	local.Metadata.ProfileNamespace = "profile-b"
+	store.SetLocalSnapshot(local)
+	transport := &w15Transport{status: SyncTransportStatus{Available: true}}
+	manager, err := NewSyncManager(SyncConfig{Enabled: true, ProfileNamespace: "profile-a", LocalDeviceID: "device-local"}, WithSnapshotStore(store), WithTransport(transport))
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := manager.BuildStatus(ctx)
+	if status.Available || status.LocalSnapshotID != "" || !containsSyncIssueCode(status.Issues, "invalid_profile_namespace") {
+		t.Fatalf("foreign snapshot in status: %+v", status)
+	}
+	plan, err := manager.BuildSyncPlan(ctx)
+	if !errors.Is(err, ErrSnapshotRejected) || plan.LocalSnapshotID != "" || !containsSyncIssueCode(plan.Issues, "invalid_profile_namespace") {
+		t.Fatalf("foreign snapshot in plan: %+v, %v", plan, err)
+	}
+	result, err := manager.PullRemote(ctx)
+	if !errors.Is(err, ErrSnapshotRejected) || !containsSyncIssueCode(result.Issues, "invalid_profile_namespace") || transport.pulls != 0 {
+		t.Fatalf("pulls=%d, result=%+v, err=%v", transport.pulls, result, err)
+	}
+}
+
 func (s *w15Store) LoadLocalSnapshot(ctx context.Context) (profilemesh.SignedProfileSnapshot, error) {
 	s.localLoads++
 	return s.MemoryMetadataStore.LoadLocalSnapshot(ctx)

@@ -23,6 +23,13 @@ type RelaySyncTransportConfig struct {
 	Clock           Clock
 }
 
+func (config RelaySyncTransportConfig) payloadLimit() int {
+	if config.MaxPayloadBytes > 0 {
+		return config.MaxPayloadBytes
+	}
+	return relay.DefaultMaxPayloadSize
+}
+
 type RelaySyncTransport struct {
 	cfg RelaySyncTransportConfig
 }
@@ -133,9 +140,7 @@ func (t *RelaySyncTransport) BuildDiagnostics(ctx context.Context) RelaySyncDiag
 	diagnostics.SendConfigured = t.cfg.TargetDeviceID != "" || t.cfg.TargetMailboxID != ""
 	diagnostics.ReceiveConfigured = t.cfg.Mailbox.MailboxID != ""
 	diagnostics.ReceiveOnly = diagnostics.ReceiveConfigured && !diagnostics.SendConfigured
-	if t.cfg.MaxPayloadBytes > 0 {
-		diagnostics.MaximumPayloadBytes = t.cfg.MaxPayloadBytes
-	}
+	diagnostics.MaximumPayloadBytes = t.cfg.payloadLimit()
 	if diagnostics.SendConfigured {
 		ttl := t.cfg.MessageTTL
 		if ttl <= 0 {
@@ -162,6 +167,9 @@ func (t *RelaySyncTransport) PushEnvelope(ctx context.Context, envelope SyncEnve
 	payload, err := json.Marshal(envelope)
 	if err != nil {
 		return relay.DeliveryReceipt{}, ErrInvalidSyncEnvelope
+	}
+	if len(payload) > t.cfg.payloadLimit() {
+		return relay.DeliveryReceipt{}, ErrTransportUnavailable
 	}
 	now := t.now()
 	ttl := t.cfg.MessageTTL
@@ -235,11 +243,7 @@ func (t *RelaySyncTransport) now() time.Time {
 }
 
 func validateRelayCarrierEnvelope(envelope relay.RelayEnvelope, cfg RelaySyncTransportConfig) error {
-	limit := cfg.MaxPayloadBytes
-	if limit <= 0 {
-		limit = relay.DefaultMaxPayloadSize
-	}
-	if err := relay.ValidateEnvelopeWithLimit(envelope, limit); err != nil {
+	if err := relay.ValidateEnvelopeWithLimit(envelope, cfg.payloadLimit()); err != nil {
 		return err
 	}
 	if envelope.Namespace != cfg.Namespace || envelope.MessageKind != relay.MessageKindOpaque {

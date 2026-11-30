@@ -16,8 +16,11 @@ func BuildOverview(ctx context.Context, cfg AppSetupConfig, providers map[Capabi
 	if cfg.AppID == "" || cfg.DisplayName == "" {
 		return SetupOverview{}, ErrInvalidConfig
 	}
+	enabled, err := normalizeCapabilities(cfg.EnabledCapabilities)
+	if err != nil {
+		return SetupOverview{}, err
+	}
 	overview := SetupOverview{AppID: cfg.AppID, DisplayName: cfg.DisplayName, Ready: true}
-	enabled := normalizeCapabilities(cfg.EnabledCapabilities)
 	for _, capability := range enabled {
 		provider := providers[capability]
 		if provider == nil {
@@ -36,18 +39,23 @@ func BuildOverview(ctx context.Context, cfg AppSetupConfig, providers map[Capabi
 			status.Summary = safeSummary(status.Summary, "setup status is available")
 			status.Capability = capability
 			status.Enabled = true
-			if status.State == "" {
+			switch status.State {
+			case "", StateReady:
 				if status.Ready {
 					status.State = StateReady
 				} else {
 					status.State = StateBlocked
 				}
+			case StateWarning:
+				overview.Warnings = append(overview.Warnings, SetupIssue{Capability: capability, Code: "capability_warning", Message: status.Summary, Blocking: false})
+			case StateBlocked, StateDisabled, StateUnknown:
+				status.Ready = false
+			default:
+				status.State = StateUnknown
+				status.Ready = false
 			}
-			if status.State == StateWarning {
-				overview.Warnings = append(overview.Warnings, SetupIssue{Capability: capability, Code: "capability_warning", Message: safeSummary(status.Summary, "capability has a warning"), Blocking: false})
-			}
-			if status.State == StateBlocked || !status.Ready {
-				overview.BlockingIssues = append(overview.BlockingIssues, SetupIssue{Capability: capability, Code: "capability_not_ready", Message: safeSummary(status.Summary, "capability is not ready"), Blocking: true})
+			if !status.Ready {
+				overview.BlockingIssues = append(overview.BlockingIssues, SetupIssue{Capability: capability, Code: "capability_not_ready", Message: status.Summary, Blocking: true})
 				overview.Ready = false
 			}
 		}
@@ -56,7 +64,7 @@ func BuildOverview(ctx context.Context, cfg AppSetupConfig, providers map[Capabi
 	return overview, nil
 }
 
-func normalizeCapabilities(in []Capability) []Capability {
+func normalizeCapabilities(in []Capability) ([]Capability, error) {
 	seen := map[Capability]bool{}
 	var out []Capability
 	for _, cap := range in {
@@ -66,9 +74,11 @@ func normalizeCapabilities(in []Capability) []Capability {
 				out = append(out, cap)
 				seen[cap] = true
 			}
+		default:
+			return nil, ErrInvalidConfig
 		}
 	}
-	return out
+	return out, nil
 }
 
 func safeSummary(value, fallback string) string {

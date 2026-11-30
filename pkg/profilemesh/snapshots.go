@@ -63,6 +63,11 @@ func (s *Service) importProfileMeshSnapshot(ctx context.Context, snapshot Profil
 	if err := validateRawHints(snapshot, s.clock.Now().UTC()); err != nil {
 		return err
 	}
+	for _, resource := range snapshot.Resources {
+		if ambiguousMetadataKeys(resource.Metadata) {
+			return ErrInvalidProfileSnapshot
+		}
+	}
 	if snapshot.AppID != s.cfg.AppID || snapshot.Namespace != s.cfg.Namespace || snapshot.Profile.ProfileID == "" || snapshot.Profile.AppID != s.cfg.AppID || snapshot.Profile.Namespace != s.cfg.Namespace {
 		return ErrInvalidProfileSnapshot
 	}

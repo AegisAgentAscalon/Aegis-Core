@@ -100,10 +100,10 @@ func (s *Service) GetStatus(ctx context.Context) (CurrentState, error) {
 	if err != nil {
 		return CurrentState{}, err
 	}
-	return statusFor(ctx, snapshot), nil
+	return statusFor(ctx, snapshot)
 }
 
-func statusFor(ctx context.Context, snapshot serviceSnapshot) CurrentState {
+func statusFor(ctx context.Context, snapshot serviceSnapshot) (CurrentState, error) {
 	state := CurrentState{
 		Source:         sourceSummary(snapshot.cfg.Source),
 		AppID:          snapshot.cfg.AppID,
@@ -119,7 +119,7 @@ func statusFor(ctx context.Context, snapshot serviceSnapshot) CurrentState {
 	if cached, err := snapshot.view.selected.read(); err == nil {
 		if sourceAndPolicyMatch(snapshot.cfg, cached.SourceKey, cached.PolicyKey) && cached.Manifest.Channel == snapshot.cfg.Channel {
 			if err := validateSelectedUpdate(snapshot.cfg, cached); err == nil {
-				release := releaseFromSelection(cached.Manifest, cached.Artifact, time.Time{}, sourceSummary(snapshot.cfg.Source))
+				release := releaseFromSelection(cached.Manifest, cached.Artifact, cached.UpdatedAt, state.Source)
 				state.LatestRelease = &release
 				state.UpdateAvailable = compareVersions(cached.Manifest.Version, snapshot.cfg.CurrentVersion) > 0
 			} else {
@@ -139,7 +139,10 @@ func statusFor(ctx context.Context, snapshot serviceSnapshot) CurrentState {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		state.LastError = "staged update metadata is invalid"
 	}
-	return state
+	if err := contextError(ctx); err != nil {
+		return CurrentState{}, err
+	}
+	return state, nil
 }
 
 func (s *Service) ConfigureSource(ctx context.Context, source SourceConfig) (CurrentState, error) {
@@ -208,12 +211,18 @@ func (s *Service) configureLaneOnce(ctx context.Context, lane LaneConfig) (Curre
 	if readErr != nil {
 		return CurrentState{}, readErr
 	}
-	state := statusFor(ctx, serviceSnapshot{cfg: next, store: st, view: view})
+	state, err := statusFor(ctx, serviceSnapshot{cfg: next, store: st, view: view})
+	if err != nil {
+		return CurrentState{}, err
+	}
 	op, err := s.lockOperation(ctx, snapshot, true)
 	if err != nil {
 		return CurrentState{}, err
 	}
 	defer op.close()
+	if err := contextError(ctx); err != nil {
+		return CurrentState{}, err
+	}
 	s.cfg, s.store, s.client, s.provider = next, st, client, provider
 	s.revision++
 	return state, nil

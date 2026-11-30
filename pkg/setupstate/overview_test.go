@@ -111,3 +111,54 @@ func TestInvalidConfig(t *testing.T) {
 		t.Fatalf("expected invalid config, got %v", err)
 	}
 }
+
+func TestUnknownEnabledCapabilityRejectsConfigBeforeCallingProviders(t *testing.T) {
+	providers := map[Capability]StatusProvider{
+		CapabilityAuth: StatusProviderFunc(func(context.Context) (CapabilityStatus, error) {
+			t.Fatal("called provider for invalid configuration")
+			return CapabilityStatus{}, nil
+		}),
+	}
+	for _, enabled := range [][]Capability{{"typo"}, {CapabilityAuth, "typo"}} {
+		cfg := AppSetupConfig{AppID: "sample-app", DisplayName: "Sample", EnabledCapabilities: enabled}
+		overview, err := BuildOverview(context.Background(), cfg, providers)
+		if !errors.Is(err, ErrInvalidConfig) || overview.Ready || len(overview.Capabilities) != 0 {
+			t.Fatalf("enabled %v: got %+v, %v", enabled, overview, err)
+		}
+	}
+}
+
+func TestBuildOverviewNormalizesProviderReadiness(t *testing.T) {
+	cfg := AppSetupConfig{AppID: "sample-app", DisplayName: "Sample", EnabledCapabilities: []Capability{CapabilityAuth}}
+	for _, tc := range []struct {
+		state     CapabilityState
+		ready     bool
+		wantState CapabilityState
+		wantReady bool
+	}{
+		{StateUnknown, true, StateUnknown, false},
+		{StateDisabled, true, StateDisabled, false},
+		{StateBlocked, true, StateBlocked, false},
+		{"unexpected", true, StateUnknown, false},
+		{StateReady, false, StateBlocked, false},
+		{StateWarning, true, StateWarning, true},
+		{StateWarning, false, StateWarning, false},
+		{"", true, StateReady, true},
+		{"", false, StateBlocked, false},
+	} {
+		providers := map[Capability]StatusProvider{
+			CapabilityAuth: StatusProviderFunc(func(context.Context) (CapabilityStatus, error) {
+				return CapabilityStatus{State: tc.state, Ready: tc.ready}, nil
+			}),
+		}
+		overview, err := BuildOverview(context.Background(), cfg, providers)
+		if err != nil || len(overview.Capabilities) != 1 {
+			t.Fatalf("state %q, ready %t: got %+v, %v", tc.state, tc.ready, overview, err)
+		}
+		card := overview.Capabilities[0]
+		if card.State != tc.wantState || card.Ready != tc.wantReady || overview.Ready != tc.wantReady ||
+			(len(overview.BlockingIssues) > 0) != !tc.wantReady || (len(overview.Warnings) > 0) != (tc.wantState == StateWarning) {
+			t.Errorf("state %q, ready %t: got %+v", tc.state, tc.ready, overview)
+		}
+	}
+}

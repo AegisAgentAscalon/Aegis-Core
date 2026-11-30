@@ -185,6 +185,39 @@ func TestStrictDeviceRegistrationRequiresExplicitTrustState(t *testing.T) {
 	}
 }
 
+func TestResourceMetadataKeysMustRemainDistinctAfterTrimming(t *testing.T) {
+	s, _ := w08Service(t)
+	ctx := context.Background()
+	request := RegisterProfileResourceRequest{ResourceID: "tool", ResourceType: ResourceTool, Metadata: map[string]string{" zone ": "west", "zone": "east"}}
+	before := w08Bytes(t, s)
+	if _, err := s.RegisterProfileResource(ctx, request); !errors.Is(err, ErrInvalidResource) {
+		t.Fatalf("ambiguous registration: %v", err)
+	}
+	w08Unchanged(t, s, before)
+	request.Metadata = map[string]string{" zone ": "west", "Zone": "east"}
+	resource, err := s.RegisterProfileResource(ctx, request)
+	if err != nil || resource.Metadata["zone"] != "west" || resource.Metadata["Zone"] != "east" {
+		t.Fatalf("distinct keys: %+v, %v", resource.Metadata, err)
+	}
+	snapshot, err := s.ExportProfileMeshSnapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before = w08Bytes(t, s)
+	// Equal values would give the original fingerprint after a lossy merge.
+	snapshot.Resources[0].Metadata = map[string]string{" zone": "west", "zone ": "west", "Zone": "east"}
+	for _, version := range []int{ProfileMeshSnapshotSchemaVersion, legacyProfileMeshSnapshotSchemaVersion} {
+		snapshot.SchemaVersion = version
+		if version == legacyProfileMeshSnapshotSchemaVersion {
+			snapshot.SnapshotFingerprint = ""
+		}
+		if err := s.ImportProfileMeshSnapshot(ctx, snapshot); !errors.Is(err, ErrInvalidProfileSnapshot) {
+			t.Fatalf("ambiguous schema %d import: %v", version, err)
+		}
+		w08Unchanged(t, s, before)
+	}
+}
+
 func TestResourceRegistryProfileOwnedDeviceHosted(t *testing.T) {
 	svc := newTestService(t, "profile")
 	profile, _ := svc.BootstrapProfile(context.Background(), BootstrapProfileRequest{})

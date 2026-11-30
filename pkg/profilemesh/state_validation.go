@@ -49,6 +49,9 @@ func validateStoredMesh(cfg AppConfig, state *meshState) error {
 	}
 	resources := make(map[string]bool, len(state.Resources.Resources))
 	for _, resource := range state.Resources.Resources {
+		if ambiguousMetadataKeys(resource.Metadata) {
+			return ErrStorageUnavailable
+		}
 		if !validID(resource.ResourceID) || !validResourceType(resource.ResourceType) || !validAvailability(resource.Availability) || resource.HostingMode != ResourceHostingSingleHost || resource.ProfileOwnerID != profile.ProfileID || resources[resource.ResourceID] {
 			return ErrStorageUnavailable
 		}

@@ -46,6 +46,9 @@ func (s *Service) registerProfileResource(ctx context.Context, req RegisterProfi
 			return ProfileResourceRecord{}, ErrInvalidResource
 		}
 	}
+	if ambiguousMetadataKeys(req.Metadata) {
+		return ProfileResourceRecord{}, ErrInvalidResource
+	}
 	now := s.clock.Now().UTC()
 	resource := ProfileResourceRecord{
 		ResourceID:           req.ResourceID,

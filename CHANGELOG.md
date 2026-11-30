@@ -4,6 +4,22 @@ All notable changes to Aegis Core are recorded here. The repository remains expe
 
 ## Unreleased
 
+### November maintenance audit
+
+- Device Link resamples the clock before checking handshake and proof expiry
+  when the owner was busy at the start or end of the observation.
+- Setup State rejects unrecognized enabled capabilities before querying providers.
+  Disabled, blocked, and unknown provider states on an enabled capability block readiness.
+- Updates preserves the release check time across reopen, propagates cancellation
+  during status inspection, and refreshes cached selections after the app upgrades.
+- Profile Sync checks the outgoing relay payload against the configured byte
+  limit, supports full-length snapshot and proposal IDs, and rejects a foreign
+  local snapshot before using it as a sync base or consuming queued deliveries.
+- Profile Mesh rejects ambiguous resource metadata keys before normalization so
+  registration and snapshot import cannot silently select a value by map order.
+- CI uses Go 1.27.4 for normal validation and retains Go 1.22.12 for the minimum
+  language compilation check.
+
 ### September repair and integration campaign (W01-W18)
 
 - Repaired Identity Gate authority/expiry, Auth session ownership/cancellation,

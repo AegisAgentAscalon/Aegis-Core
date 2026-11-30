@@ -98,6 +98,12 @@ staged -> handoff_recorded -> external_action_reported -> completed
 
 The consumer reports its own work with `ReportExternalAction` and its final result with `ReportExternalCompletion`. Those methods validate and record fixed safe values only. They never invoke callbacks, processes, shells, installers, archive extractors, restart APIs, or rollback logic.
 
+Lifecycle inspection and report recording currently require the staged package to
+pass readiness checks, including `MaximumStagedAge`, even after handoff. When
+the package expires, these calls can return `ErrStagedUpdateStale` before reading
+the recorded history or accepting a report. Consumers that need to report an
+outcome later must retain their own execution record.
+
 `ApplyStrategy`, `ApplyAdapter`, `NewService*`, `ApplyUpdate`, and `Apply` remain as deprecated compatibility APIs because removing them would break existing callers. They can execute arbitrary consumer callbacks and are not part of the safe lifecycle contract. A service created through a record-only constructor rejects those legacy methods with `ErrLegacyExecutionDisabled`.
 
 ## Authenticated source requirements

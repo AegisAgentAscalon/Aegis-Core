@@ -74,15 +74,19 @@ func (s *Service) operationTime(ctx context.Context) (time.Time, error) {
 }
 
 // lockAtTime returns with the owner mutex held and a fresh time observation.
-// If another operation owns the mutex, discard the sample before waiting and
-// resample afterward. Clock callbacks never run while this mutex is held.
+// If the owner is busy before or after sampling, discard the sample and retry.
+// Never hold the owner mutex while invoking the clock.
 func (s *Service) lockAtTime(ctx context.Context) (time.Time, error) {
 	for {
+		freeBeforeSample := s.mu.TryLock()
+		if freeBeforeSample {
+			s.mu.Unlock()
+		}
 		now, err := s.operationTime(ctx)
 		if err != nil {
 			return time.Time{}, err
 		}
-		if s.mu.TryLock() {
+		if freeBeforeSample && s.mu.TryLock() {
 			if err := contextError(ctx); err != nil {
 				s.mu.Unlock()
 				return time.Time{}, err

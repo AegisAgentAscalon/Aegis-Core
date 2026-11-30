@@ -84,6 +84,25 @@ func (h *reliableHarness) restart(t *testing.T) {
 	h.r.cfg.Inbox = i
 }
 
+func TestReliablePullPreservesCustodyWithForeignLocalSnapshot(t *testing.T) {
+	h := newReliableHarness(t)
+	ctx := context.Background()
+	h.snapshot(t, "first", "remote")
+	local := validSyncSnapshot("local", "", h.now)
+	local.Metadata.ProfileNamespace = "profile-b"
+	h.local.SetLocalSnapshot(local)
+	if result, err := h.r.PullRemote(ctx); !errors.Is(err, ErrSnapshotRejected) || !containsSyncIssueCode(result.Issues, "invalid_profile_namespace") {
+		t.Fatalf("pull result=%+v, err=%v", result, err)
+	}
+	if receipts, err := h.inbox.ListReceipts(ctx); err != nil || len(receipts) != 0 || h.pending(t) != 1 {
+		t.Fatalf("unexpected custody change: receipts=%+v, err=%v", receipts, err)
+	}
+	h.local.SetLocalSnapshot(validSyncSnapshot("local", "", h.now))
+	if result, err := h.r.PullRemote(ctx); err != nil || result.ReceivedSnapshots != 1 || h.pending(t) != 0 {
+		t.Fatalf("recovering pull: %+v, %v", result, err)
+	}
+}
+
 func TestReliableInboxMixedPeersAndDomainDeduplication(t *testing.T) {
 	h := newReliableHarness(t)
 	ctx := context.Background()

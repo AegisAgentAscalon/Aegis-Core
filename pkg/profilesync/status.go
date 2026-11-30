@@ -33,6 +33,11 @@ func (m *SyncManager) BuildStatus(ctx context.Context) SyncStatus {
 		if local, err := m.snapshots.LoadLocalSnapshot(ctx); err != nil {
 			status.Available = false
 			status.Issues = append(status.Issues, syncIssue("snapshot_store_unavailable", ErrStoreUnavailable.Error(), true))
+		} else if wrongLocalNamespace(local, m.cfg.ProfileNamespace) {
+			status.Available = false
+			status.Summary = "profile sync metadata orchestration is degraded"
+			status.Issues = append(status.Issues, invalidNamespaceIssue())
+			return status
 		} else {
 			status.LocalSnapshotID = local.Metadata.SnapshotID
 			issues, reviewRequired, blocking := classifyLocalSnapshot(local, m.now())
@@ -104,6 +109,10 @@ func (m *SyncManager) BuildSyncPlan(ctx context.Context) (SyncPlan, error) {
 	if err != nil {
 		plan.Issues = append(plan.Issues, syncIssue("snapshot_store_unavailable", ErrStoreUnavailable.Error(), true))
 		return plan, ErrStoreUnavailable
+	}
+	if wrongLocalNamespace(local, m.cfg.ProfileNamespace) {
+		plan.Issues = append(plan.Issues, invalidNamespaceIssue())
+		return plan, ErrSnapshotRejected
 	}
 	plan.LocalSnapshotID = local.Metadata.SnapshotID
 	issues, reviewRequired, blocking := classifyLocalSnapshot(local, now)
@@ -230,6 +239,15 @@ func syncOperationReadinessIssue(err error) SyncIssue {
 	default:
 		return syncIssue("sync_not_ready", err.Error(), true)
 	}
+}
+
+// An empty store can receive its first remote snapshot without a local base.
+func wrongLocalNamespace(snapshot profilemesh.SignedProfileSnapshot, namespace string) bool {
+	return snapshot != (profilemesh.SignedProfileSnapshot{}) && snapshot.Metadata.ProfileNamespace != namespace
+}
+
+func invalidNamespaceIssue() SyncIssue {
+	return syncIssue("invalid_profile_namespace", profilemesh.ErrInvalidProfileNamespace.Error(), true)
 }
 
 func classifyLocalSnapshot(snapshot profilemesh.SignedProfileSnapshot, now time.Time) ([]SyncIssue, bool, bool) {
